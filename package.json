@@ -1,0 +1,58 @@
+{
+  "name": "nav",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.13.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "next build",
+    "start": "next start --hostname 0.0.0.0",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "boundaries": "depcruise src --config .dependency-cruiser.cjs",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:backup": "node scripts/backup.mjs",
+    "db:restore": "node scripts/restore.mjs",
+    "logos:cleanup": "node scripts/cleanup-logos.mjs",
+    "admin:init": "node scripts/admin-init-runtime.mjs",
+    "verify": "pnpm typecheck && pnpm lint && pnpm boundaries && pnpm test && pnpm build"
+  },
+  "dependencies": {
+    "better-sqlite3": "12.11.1",
+    "clsx": "2.1.1",
+    "dotenv": "17.4.2",
+    "drizzle-orm": "0.45.2",
+    "ipaddr.js": "2.4.0",
+    "lucide-react": "1.24.0",
+    "next": "16.2.10",
+    "parse5": "8.0.1",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "server-only": "0.0.1",
+    "sharp": "0.35.3",
+    "tailwind-merge": "3.6.0",
+    "uuid": "14.0.1",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.2",
+    "@types/better-sqlite3": "7.6.13",
+    "@types/node": "24.10.1",
+    "@types/react": "19.2.17",
+    "@types/react-dom": "19.2.3",
+    "dependency-cruiser": "18.1.0",
+    "drizzle-kit": "0.31.10",
+    "eslint": "9.39.5",
+    "eslint-config-next": "16.2.10",
+    "tailwindcss": "4.3.2",
+    "tsx": "4.23.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.10"
+  }
+}

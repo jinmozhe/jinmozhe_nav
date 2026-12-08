@@ -1,0 +1,15 @@
+node_modules/
+.next/
+coverage/
+data/db/
+data/uploads/
+data/snapshots/
+data/backups/
+data/x-sites.json
+.env
+.env.local
+*.db
+*.db-wal
+*.db-shm
+next-env.d.ts
+tsconfig.tsbuildinfo

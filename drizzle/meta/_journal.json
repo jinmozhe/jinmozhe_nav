@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1796713279520,
+      "tag": "0000_same_valeria_richards",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796716461342,
+      "tag": "0001_plain_roulette",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796716901361,
+      "tag": "0002_chubby_master_chief",
+      "breakpoints": true
+    }
+  ]
+}

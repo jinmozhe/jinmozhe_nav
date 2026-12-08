@@ -1,0 +1,1 @@
+ALTER TABLE `site_settings` ADD `footer_copyright` text DEFAULT '' NOT NULL;

@@ -1,0 +1,73 @@
+name: nav
+
+x-data-common: &data-common
+  env_file:
+    - .env
+  environment:
+    DATABASE_PATH: /app/data/db/nav.db
+    UPLOADS_PATH: /app/data/uploads
+  volumes:
+    - ${NAV_DATA_DIR:-./data}:/app/data
+
+services:
+  app:
+    <<: *data-common
+    image: ${NAV_IMAGE:-nav:local}
+    build:
+      context: .
+      target: runtime
+    container_name: nav-app
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      1panel-network:
+        aliases:
+          - nav-app
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+      - /app/.next/cache:size=128m,uid=1001,gid=1001
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2G
+
+  migrate:
+    <<: *data-common
+    image: ${NAV_IMAGE:-nav:local}
+    profiles: ["maintenance"]
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    command: ["node", "scripts/migrate-runtime.mjs"]
+
+networks:
+  1panel-network:
+    external: true

@@ -1,0 +1,14 @@
+.git
+.gitignore
+node_modules
+.next
+coverage
+data
+.env
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+next-env.d.ts
+tsconfig.tsbuildinfo
