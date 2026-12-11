@@ -7,6 +7,7 @@ import { AppError } from "@/shared/kernel";
 import { fetchSiteMetadata, type FetchedSiteMetadata } from "./metadata";
 import {
   canAccessLogoKey,
+  countVisibleSitesInCategory,
   deleteSiteAccountRecord,
   findVisibleSiteById,
   getDashboardStats,
@@ -26,6 +27,7 @@ import {
   toggleSiteAccountActiveRecord,
   type AdminSiteItem,
   type CategorySummary,
+  type CrossTagSummary,
   type PublicSiteItem,
   type SiteAccountRecord,
   type SiteGroupPreview,
@@ -33,23 +35,40 @@ import {
 } from "./repository";
 import { siteAccountInputSchema, siteInputSchema } from "./validators";
 import {
+  deletePrivateSiteAccountRecord,
   deletePrivateSiteRecord,
+  deletePrivateTagRecord,
   importPrivateSitesRecord,
   listAdminPrivateSitesRecord,
+  listAdminPrivateTagsRecord,
+  listPrivateSiteAccountsRecord,
   listPublicPrivateSitesRecord,
+  listPublicPrivateTagsRecord,
   parseXSites,
   privateSiteInputSchema,
-  savePrivateSiteRecord,
+  privateTagInputSchema,
+  savePrivateSiteAccountRecord,
+  savePrivateSiteRecordWithLogo,
+  savePrivateTagRecord,
+  togglePrivateSiteAccountActiveRecord,
   togglePrivateSiteActiveRecord,
+  togglePrivateTagActiveRecord,
+  type PrivateSiteAccountRecord,
   type PrivateSiteRecord,
+  type PrivateTagRecord,
+  type PrivateTagSummary,
   type XSite,
 } from "./x-sites";
 
 export type {
   AdminSiteItem,
   CategorySummary,
+  CrossTagSummary,
   FetchedSiteMetadata,
+  PrivateSiteAccountRecord,
   PrivateSiteRecord,
+  PrivateTagRecord,
+  PrivateTagSummary,
   PublicSiteItem,
   SiteAccountRecord,
   SiteGroupPreview,
@@ -93,6 +112,12 @@ export async function getPublicNavigationList(params: {
     !params.search?.trim() && params.categoryId
       ? listCrossTagsForCategory(params.categoryId, isAuthenticated)
       : [];
+  const categoryTotal =
+    !params.search?.trim() && !params.pinnedOnly && params.categoryId
+      ? params.tagId
+        ? countVisibleSitesInCategory(params.categoryId, isAuthenticated)
+        : total
+      : undefined;
   const crossCategories =
     !params.search?.trim() && !params.categoryId && params.tagId
       ? listCrossCategoriesForTag(params.tagId, isAuthenticated)
@@ -102,6 +127,7 @@ export async function getPublicNavigationList(params: {
     isAuthenticated,
     items,
     total,
+    categoryTotal,
     crossTags,
     crossCategories,
   };
@@ -243,22 +269,82 @@ export async function fetchSiteDraftMetadata(url: string): Promise<FetchedSiteMe
   return fetchSiteMetadata(url);
 }
 
-export function getPublicPrivateSites(): XSite[] {
-  return listPublicPrivateSitesRecord();
+/** 仅在管理员已登录时返回独立私密导航页站点与专属标签列表，未登录返回 null */
+export async function getAuthenticatedPrivateNavigationData(): Promise<{
+  sites: XSite[];
+  tags: PrivateTagSummary[];
+} | null> {
+  const session = await getAdminSession();
+  if (!session) return null;
+  return {
+    sites: listPublicPrivateSitesRecord(),
+    tags: listPublicPrivateTagsRecord(),
+  };
 }
 
-export async function getAdminPrivateSites(search?: string): Promise<PrivateSiteRecord[]> {
+export async function getAdminPrivateSites(search?: string, tagId?: string): Promise<PrivateSiteRecord[]> {
   await requireAdminSession();
-  return listAdminPrivateSitesRecord(search);
+  return listAdminPrivateSitesRecord(search, tagId);
 }
 
-export async function saveAdminPrivateSite(rawInput: unknown, id?: string): Promise<PrivateSiteRecord> {
+export async function getAdminPrivateTags(): Promise<PrivateTagRecord[]> {
+  await requireAdminSession();
+  return listAdminPrivateTagsRecord();
+}
+
+export async function saveAdminPrivateTag(rawInput: unknown, id?: string): Promise<PrivateTagRecord> {
+  await requireAdminSession();
+  const parsed = privateTagInputSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    throw new AppError("INVALID_INPUT", parsed.error.issues[0]?.message ?? "独立标签输入有误", 400);
+  }
+  return savePrivateTagRecord(parsed.data, id);
+}
+
+export async function toggleAdminPrivateTag(id: string, isActive: boolean): Promise<void> {
+  await requireAdminSession();
+  togglePrivateTagActiveRecord(id, isActive);
+}
+
+export async function deleteAdminPrivateTag(id: string): Promise<void> {
+  await requireAdminSession();
+  deletePrivateTagRecord(id);
+}
+
+export async function saveAdminPrivateSite(
+  rawInput: unknown,
+  options?: { id?: string; logoFile?: File | null; removeLogo?: boolean },
+): Promise<PrivateSiteRecord> {
   await requireAdminSession();
   const parsed = privateSiteInputSchema.safeParse(rawInput);
   if (!parsed.success) {
     throw new AppError("INVALID_INPUT", parsed.error.issues[0]?.message ?? "独立站点输入有误", 400);
   }
-  return savePrivateSiteRecord(parsed.data, id);
+
+  let nextLogoKey = parsed.data.logoKey;
+  let uploadedKey: string | null = null;
+  if (options?.logoFile && options.logoFile.size > 0) {
+    uploadedKey = await processLogoUpload(options.logoFile);
+    nextLogoKey = uploadedKey;
+  } else if (options?.removeLogo) {
+    nextLogoKey = null;
+  }
+
+  try {
+    const { record, oldLogoKeyToClean } = savePrivateSiteRecordWithLogo(
+      { ...parsed.data, logoKey: nextLogoKey },
+      options?.id,
+    );
+    if (oldLogoKeyToClean && !isLogoKeyReferenced(oldLogoKeyToClean)) {
+      removeLogoFiles(oldLogoKeyToClean);
+    }
+    return record;
+  } catch (error) {
+    if (uploadedKey) {
+      removeLogoFiles(uploadedKey);
+    }
+    throw error;
+  }
 }
 
 export async function toggleAdminPrivateSite(id: string, isActive: boolean): Promise<void> {
@@ -268,11 +354,38 @@ export async function toggleAdminPrivateSite(id: string, isActive: boolean): Pro
 
 export async function deleteAdminPrivateSite(id: string): Promise<void> {
   await requireAdminSession();
-  deletePrivateSiteRecord(id);
+  const deletedLogoKey = deletePrivateSiteRecord(id);
+  if (deletedLogoKey && !isLogoKeyReferenced(deletedLogoKey)) {
+    removeLogoFiles(deletedLogoKey);
+  }
 }
 
 export async function importAdminPrivateSitesJson(rawJson: string): Promise<{ imported: number; skipped: number }> {
   await requireAdminSession();
   const parsed = parseXSites(rawJson);
   return importPrivateSitesRecord(parsed);
+}
+
+export async function getAdminPrivateSiteAccounts(privateSiteId: string): Promise<PrivateSiteAccountRecord[]> {
+  await requireAdminSession();
+  return listPrivateSiteAccountsRecord(privateSiteId);
+}
+
+export async function saveAdminPrivateSiteAccount(privateSiteId: string, rawInput: unknown, accountId?: string) {
+  await requireAdminSession();
+  const parsed = siteAccountInputSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    throw new AppError("INVALID_INPUT", parsed.error.issues[0]?.message ?? "账号输入有误", 400);
+  }
+  return savePrivateSiteAccountRecord(privateSiteId, parsed.data, accountId);
+}
+
+export async function toggleAdminPrivateSiteAccount(privateSiteId: string, accountId: string, isActive: boolean) {
+  await requireAdminSession();
+  togglePrivateSiteAccountActiveRecord(privateSiteId, accountId, isActive);
+}
+
+export async function removeAdminPrivateSiteAccount(privateSiteId: string, accountId: string) {
+  await requireAdminSession();
+  deletePrivateSiteAccountRecord(privateSiteId, accountId);
 }

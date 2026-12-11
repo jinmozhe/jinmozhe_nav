@@ -70,6 +70,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
       search={search}
       {...(categoryId ? { selectedCategoryId: categoryId } : {})}
       {...(tagId ? { selectedTagId: tagId } : {})}
+      {...(list.categoryTotal !== undefined ? { categoryTotal: list.categoryTotal } : {})}
       crossTags={list.crossTags}
       crossCategories={list.crossCategories}
     />

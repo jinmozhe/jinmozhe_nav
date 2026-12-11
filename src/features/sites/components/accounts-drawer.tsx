@@ -3,21 +3,35 @@
 import { KeyRound, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
-import { deleteAccountAction, saveAccountAction, toggleAccountAction } from "../actions";
-import type { AdminSiteItem, SiteAccountRecord } from "../types";
+import {
+  deleteAccountAction,
+  deletePrivateAccountAction,
+  saveAccountAction,
+  savePrivateAccountAction,
+  toggleAccountAction,
+  togglePrivateAccountAction,
+} from "../actions";
+import type { ManagedAccountRecord } from "../types";
 
 export function AccountsDrawer({
   site,
+  mode = "site",
   onClose,
 }: {
-  site: AdminSiteItem;
+  site: { id: string; name: string; url: string };
+  mode?: "site" | "private";
   onClose: () => void;
 }) {
-  const [accounts, setAccounts] = useState<SiteAccountRecord[]>([]);
+  const apiUrl =
+    mode === "private"
+      ? `/api/soman/private-sites/${encodeURIComponent(site.id)}/accounts`
+      : `/api/soman/sites/${encodeURIComponent(site.id)}/accounts`;
+
+  const [accounts, setAccounts] = useState<ManagedAccountRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [editing, setEditing] = useState<SiteAccountRecord | null>(null);
+  const [editing, setEditing] = useState<ManagedAccountRecord | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -25,8 +39,8 @@ export function AccountsDrawer({
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/soman/sites/${encodeURIComponent(site.id)}/accounts`, { cache: "no-store" });
-      const data = (await res.json()) as { ok: boolean; accounts?: SiteAccountRecord[]; error?: string };
+      const res = await fetch(apiUrl, { cache: "no-store" });
+      const data = (await res.json()) as { ok: boolean; accounts?: ManagedAccountRecord[]; error?: string };
       if (!res.ok || !data.ok) throw new Error(data.error ?? "加载账号失败");
       setAccounts(data.accounts ?? []);
     } catch (err) {
@@ -34,16 +48,16 @@ export function AccountsDrawer({
     } finally {
       setLoading(false);
     }
-  }, [site.id]);
+  }, [apiUrl]);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`/api/soman/sites/${encodeURIComponent(site.id)}/accounts`, {
+    fetch(apiUrl, {
       signal: controller.signal,
       cache: "no-store",
     })
       .then(async (res) => {
-        const data = (await res.json()) as { ok: boolean; accounts?: SiteAccountRecord[]; error?: string };
+        const data = (await res.json()) as { ok: boolean; accounts?: ManagedAccountRecord[]; error?: string };
         if (!res.ok || !data.ok) throw new Error(data.error ?? "加载账号失败");
         setAccounts(data.accounts ?? []);
       })
@@ -55,7 +69,7 @@ export function AccountsDrawer({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [site.id]);
+  }, [apiUrl]);
 
   async function handleSave(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -63,7 +77,10 @@ export function AccountsDrawer({
     setError(null);
     setNotice(null);
     const formData = new FormData(e.currentTarget);
-    const res = await saveAccountAction(site.id, undefined, formData);
+    const res =
+      mode === "private"
+        ? await savePrivateAccountAction(site.id, undefined, formData)
+        : await saveAccountAction(site.id, undefined, formData);
     setSubmitting(false);
     if (!res.ok) {
       setError(res.error);
@@ -75,8 +92,11 @@ export function AccountsDrawer({
     await refreshAccounts();
   }
 
-  async function handleToggle(account: SiteAccountRecord) {
-    const res = await toggleAccountAction(site.id, account.id, !account.isActive);
+  async function handleToggle(account: ManagedAccountRecord) {
+    const res =
+      mode === "private"
+        ? await togglePrivateAccountAction(site.id, account.id, !account.isActive)
+        : await toggleAccountAction(site.id, account.id, !account.isActive);
     if (!res.ok) {
       setError(res.error);
       return;
@@ -85,9 +105,12 @@ export function AccountsDrawer({
     await refreshAccounts();
   }
 
-  async function handleDelete(account: SiteAccountRecord) {
-    if (!window.confirm(`确定要物理删除账号“${account.label || account.username || "未命名"}”吗？`)) return;
-    const res = await deleteAccountAction(site.id, account.id);
+  async function handleDelete(account: ManagedAccountRecord) {
+    if (!window.confirm(`确定要物理删除账号“${account.username || "未命名"}”吗？`)) return;
+    const res =
+      mode === "private"
+        ? await deletePrivateAccountAction(site.id, account.id)
+        : await deleteAccountAction(site.id, account.id);
     if (!res.ok) {
       setError(res.error);
       return;
@@ -97,12 +120,7 @@ export function AccountsDrawer({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/40"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/40">
       <div className="flex h-dvh w-full max-w-xl flex-col bg-white shadow-2xl">
         <header className="flex items-center justify-between border-b border-[#e7e7eb] px-5 py-4">
           <div className="flex items-center gap-2 min-w-0">
@@ -148,47 +166,54 @@ export function AccountsDrawer({
                   <X size={15} />
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="grid gap-1">
-                  <label className="font-medium">账号标签</label>
-                  <input
-                    name="label"
-                    placeholder="如：主号 / 备用"
-                    defaultValue={editing?.label ?? ""}
-                    className="h-8 rounded border border-[#e7e7eb] bg-white px-2.5 outline-none focus:border-[#b9471c]"
-                  />
-                </div>
-                <div className="flex items-end pb-1">
-                  <label className="inline-flex items-center gap-2">
-                    <input name="isActive" type="checkbox" defaultChecked={editing ? editing.isActive : true} />
-                    <span>启用状态</span>
-                  </label>
-                </div>
-              </div>
               <div className="grid gap-1">
-                <label className="font-medium">用户名</label>
+                <label className="font-medium">
+                  用户名 <span className="text-red-600">*</span>
+                </label>
                 <input
                   name="username"
+                  required
                   defaultValue={editing?.username ?? ""}
+                  placeholder="登录用户名或手机号/邮箱"
                   className="h-8 rounded border border-[#e7e7eb] bg-white px-2.5 outline-none focus:border-[#b9471c]"
                 />
               </div>
               <div className="grid gap-1">
-                <label className="font-medium">密码（按明文保存）</label>
+                <label className="font-medium">
+                  密码（按明文保存） <span className="text-red-600">*</span>
+                </label>
                 <input
                   name="password"
+                  required
                   defaultValue={editing?.password ?? ""}
                   className="h-8 rounded border border-[#e7e7eb] bg-white px-2.5 outline-none focus:border-[#b9471c]"
                 />
               </div>
               <div className="grid gap-1">
-                <label className="font-medium">备注</label>
+                <label className="font-medium">邮箱（选填）</label>
+                <input
+                  name="email"
+                  type="email"
+                  maxLength={320}
+                  defaultValue={editing?.email ?? ""}
+                  placeholder="绑定邮箱，便于找回或重置密码"
+                  className="h-8 rounded border border-[#e7e7eb] bg-white px-2.5 outline-none focus:border-[#b9471c]"
+                />
+              </div>
+              <div className="grid gap-1">
+                <label className="font-medium">备注（选填）</label>
                 <textarea
                   name="notes"
                   rows={2}
                   defaultValue={editing?.notes ?? ""}
                   className="rounded border border-[#e7e7eb] bg-white p-2 outline-none focus:border-[#b9471c]"
                 />
+              </div>
+              <div>
+                <label className="inline-flex items-center gap-2">
+                  <input name="isActive" type="checkbox" defaultChecked={editing ? editing.isActive : true} />
+                  <span>启用状态</span>
+                </label>
               </div>
               <div className="flex justify-end gap-2">
                 <button
@@ -217,22 +242,22 @@ export function AccountsDrawer({
             </p>
           ) : (
             <div className="grid gap-3">
-              {accounts.map((acc, index) => (
+              {accounts.map((acc) => (
                 <div key={acc.id} className="rounded-lg border border-[#e7e7eb] p-4">
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-[#27272a]">{acc.label || `账号 ${index + 1}`}</span>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="break-all font-semibold text-[#27272a]">{acc.username}</span>
                       <button
                         type="button"
                         onClick={() => void handleToggle(acc)}
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
                           acc.isActive ? "bg-emerald-100 text-emerald-800" : "bg-zinc-200 text-zinc-700"
                         }`}
                       >
                         {acc.isActive ? "已启用" : "已停用"}
                       </button>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-2">
                       <button
                         type="button"
                         onClick={() => {
@@ -253,16 +278,16 @@ export function AccountsDrawer({
                     </div>
                   </div>
                   <div className="grid gap-1 text-[#64646c]">
-                    {acc.username ? (
-                      <div>
-                        <span className="font-medium text-[#27272a]">用户名：</span>
-                        <span className="break-all">{acc.username}</span>
-                      </div>
-                    ) : null}
                     {acc.password ? (
                       <div>
                         <span className="font-medium text-[#27272a]">密码：</span>
                         <span className="break-all font-mono">{acc.password}</span>
+                      </div>
+                    ) : null}
+                    {acc.email ? (
+                      <div>
+                        <span className="font-medium text-[#27272a]">邮箱：</span>
+                        <span className="break-all">{acc.email}</span>
                       </div>
                     ) : null}
                     {acc.notes ? (

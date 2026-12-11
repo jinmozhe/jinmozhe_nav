@@ -12,7 +12,8 @@ export function SiteLogo({
   name: string;
   size?: 32 | 44 | 64;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failedKey, setFailedKey] = useState<string | null>(null);
+  const failed = Boolean(logoKey && failedKey === logoKey);
   const imgSize = size === 64 ? 128 : 64;
 
   if (!logoKey || failed) {
@@ -31,7 +32,7 @@ export function SiteLogo({
         alt={name}
         width={size}
         height={size}
-        onError={() => setFailed(true)}
+        onError={() => setFailedKey(logoKey)}
       />
     </span>
   );

@@ -6,6 +6,7 @@ import {
   categories,
   getDatabaseConnection,
   getDb,
+  privateSiteAccounts,
   privateSites,
   siteAccounts,
   sites,
@@ -27,6 +28,10 @@ export type CategorySummary = {
 export type TagSummary = {
   id: string;
   name: string;
+};
+
+export type CrossTagSummary = TagSummary & {
+  siteCount: number;
 };
 
 export type PublicSiteItem = {
@@ -238,23 +243,45 @@ export function listPublicSites(params: {
   return { items: hydratePublicSites(rows), total };
 }
 
-export function listCrossTagsForCategory(categoryId: string, isAuthenticated: boolean): TagSummary[] {
+export function countVisibleSitesInCategory(categoryId: string, isAuthenticated: boolean): number {
+  const db = getDb();
+  const catCondition = isAuthenticated
+    ? and(eq(categories.id, categoryId), eq(categories.isActive, true))
+    : and(eq(categories.id, categoryId), eq(categories.isActive, true), eq(categories.requiresLogin, false));
+
+  const row = db
+    .select({ total: sql<number>`count(*)` })
+    .from(sites)
+    .innerJoin(categories, eq(sites.categoryId, categories.id))
+    .where(and(catCondition, isNull(sites.deletedAt), eq(sites.isPublished, true)))
+    .get();
+
+  return row?.total ?? 0;
+}
+
+export function listCrossTagsForCategory(categoryId: string, isAuthenticated: boolean): CrossTagSummary[] {
   const db = getDb();
   const catCondition = isAuthenticated
     ? and(eq(categories.id, categoryId), eq(categories.isActive, true))
     : and(eq(categories.id, categoryId), eq(categories.isActive, true), eq(categories.requiresLogin, false));
 
   const rows = db
-    .selectDistinct({ id: tags.id, name: tags.name, sortOrder: tags.sortOrder })
+    .select({
+      id: tags.id,
+      name: tags.name,
+      sortOrder: tags.sortOrder,
+      siteCount: sql<number>`count(distinct ${sites.id})`,
+    })
     .from(tags)
     .innerJoin(siteTags, eq(tags.id, siteTags.tagId))
     .innerJoin(sites, eq(siteTags.siteId, sites.id))
     .innerJoin(categories, eq(sites.categoryId, categories.id))
     .where(and(catCondition, isNull(sites.deletedAt), eq(sites.isPublished, true), eq(tags.isActive, true)))
+    .groupBy(tags.id, tags.name, tags.sortOrder)
     .orderBy(asc(tags.sortOrder), asc(tags.name))
     .all();
 
-  return rows.map(({ id, name }) => ({ id, name }));
+  return rows.map(({ id, name, siteCount }) => ({ id, name, siteCount }));
 }
 
 export function listCrossCategoriesForTag(tagId: string, isAuthenticated: boolean): CategorySummary[] {
@@ -312,14 +339,14 @@ export function findVisibleSiteById(siteId: string, isAuthenticated: boolean): P
 }
 
 export function canAccessLogoKey(logoKey: string, isAuthenticated: boolean): boolean {
+  // 管理员已登录时可读取所有本地图标（含待保存抓取预览及独立站点停用图标，文件存在性由存储层校验）
+  if (isAuthenticated) {
+    return true;
+  }
+
   const db = getDb();
   const settingRow = db.select().from(siteSettings).where(eq(siteSettings.id, "default")).get();
   if (settingRow?.siteLogoKey === logoKey) return true;
-
-  if (isAuthenticated) {
-    const anySite = db.select({ id: sites.id }).from(sites).where(eq(sites.logoKey, logoKey)).get();
-    return Boolean(anySite);
-  }
 
   const publicSite = db
     .select({ id: sites.id })
@@ -336,7 +363,10 @@ export function canAccessLogoKey(logoKey: string, isAuthenticated: boolean): boo
     )
     .get();
 
-  return Boolean(publicSite);
+  if (publicSite) return true;
+
+  // 独立私密导航页仅管理员登录后可访问，未登录时禁止读取独立站点图标
+  return false;
 }
 
 export function listAdminSites(params: {
@@ -544,6 +574,12 @@ export function isLogoKeyReferenced(logoKey: string): boolean {
   const db = getDb();
   const inSite = db.select({ id: sites.id }).from(sites).where(eq(sites.logoKey, logoKey)).get();
   if (inSite) return true;
+  const inPrivateSite = db
+    .select({ id: privateSites.id })
+    .from(privateSites)
+    .where(eq(privateSites.logoKey, logoKey))
+    .get();
+  if (inPrivateSite) return true;
   const inSetting = db.select({ id: siteSettings.id }).from(siteSettings).where(eq(siteSettings.siteLogoKey, logoKey)).get();
   return Boolean(inSetting);
 }
@@ -628,7 +664,8 @@ export function saveSiteAccountRecord(siteId: string, input: SiteAccountInput, a
     const result = db
       .update(siteAccounts)
       .set({
-        label: input.label,
+        label: "",
+        email: input.email,
         username: input.username,
         password: input.password,
         notes: input.notes,
@@ -647,7 +684,8 @@ export function saveSiteAccountRecord(siteId: string, input: SiteAccountInput, a
     .values({
       id: newAccountId,
       siteId,
-      label: input.label,
+      label: "",
+      email: input.email,
       username: input.username,
       password: input.password,
       notes: input.notes,
@@ -707,7 +745,9 @@ export function getDashboardStats() {
       .get()?.total ?? 0;
   const totalCategories = db.select({ total: sql<number>`count(*)` }).from(categories).get()?.total ?? 0;
   const totalTags = db.select({ total: sql<number>`count(*)` }).from(tags).get()?.total ?? 0;
-  const totalAccounts = db.select({ total: sql<number>`count(*)` }).from(siteAccounts).get()?.total ?? 0;
+  const siteAccountTotal = db.select({ total: sql<number>`count(*)` }).from(siteAccounts).get()?.total ?? 0;
+  const privateAccountTotal = db.select({ total: sql<number>`count(*)` }).from(privateSiteAccounts).get()?.total ?? 0;
+  const totalAccounts = siteAccountTotal + privateAccountTotal;
   const totalPrivateSites = db.select({ total: sql<number>`count(*)` }).from(privateSites).get()?.total ?? 0;
   const activePrivateSites =
     db.select({ total: sql<number>`count(*)` }).from(privateSites).where(eq(privateSites.isActive, true)).get()?.total ?? 0;

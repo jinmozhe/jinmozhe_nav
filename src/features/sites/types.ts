@@ -10,6 +10,10 @@ export type TagSummary = {
   name: string;
 };
 
+export type CrossTagSummary = TagSummary & {
+  siteCount: number;
+};
+
 export type PublicSiteItem = {
   id: string;
   name: string;
@@ -46,10 +50,10 @@ export type SiteGroupPreview = {
   items: PublicSiteItem[];
 };
 
-export type SiteAccountRecord = {
+export type ManagedAccountRecord = {
   id: string;
-  siteId: string;
   label: string;
+  email: string;
   username: string;
   password: string;
   notes: string;
@@ -59,6 +63,14 @@ export type SiteAccountRecord = {
   updatedAt: number;
 };
 
+export type SiteAccountRecord = ManagedAccountRecord & {
+  siteId: string;
+};
+
+export type PrivateSiteAccountRecord = ManagedAccountRecord & {
+  privateSiteId: string;
+};
+
 export type FetchedSiteMetadata = Readonly<{
   name: string;
   description: string;
@@ -66,16 +78,37 @@ export type FetchedSiteMetadata = Readonly<{
   warnings: string[];
 }>;
 
+export type PrivateTagSummary = {
+  id: string;
+  name: string;
+};
+
+export type PrivateTagRecord = {
+  id: string;
+  name: string;
+  sortOrder: number;
+  isActive: boolean;
+  siteCount: number;
+  createdAt: number;
+  updatedAt: number;
+};
+
 export interface XSite {
+  id?: string;
   name: string;
   url: string;
   description: string;
+  logoKey?: string | null;
+  tags?: PrivateTagSummary[];
 }
 
 export interface PrivateSiteRecord extends XSite {
   id: string;
+  logoKey: string | null;
+  tags: PrivateTagSummary[];
   sortOrder: number;
   isActive: boolean;
   createdAt: number;
   updatedAt: number;
+  accountCount: number;
 }

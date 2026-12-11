@@ -17,10 +17,11 @@ export type SiteProfile = Readonly<{
 }>;
 
 const DEFAULT_PROFILE: SiteProfile = {
-  siteName: "拾径导航",
-  siteTitle: "拾径导航 · 实用网站与在线工具导航",
-  siteDescription: "拾径导航汇集实用网站与在线工具，通过分类、标签和名称搜索，快速找到所需资源，让日常上网更省心。",
-  siteKeywords: "拾径导航,网址导航,实用网站,在线工具,资源导航",
+  siteName: "近墨斋",
+  siteTitle: "近墨斋 · 近墨者的私藏导航",
+  siteDescription:
+    "近墨斋（zhai.jinmozhe.com）是近墨者的个人网络书房，汇集常用网站、效率工具与精选资料，支持按分类、标签与名称快速检索。",
+  siteKeywords: "近墨斋,近墨者,个人导航,网址导航,常用工具,书签工作台",
   footerCopyright: "",
   privateNavSlug: "x",
   siteLogoKey: null,

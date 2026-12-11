@@ -43,11 +43,17 @@ export function cleanupOrphanLogos({
   const sqlite = new Database(resolvedDb, { readonly: true, fileMustExist: true });
   const referencedKeys = new Set();
   try {
-    // 保留所有站点（含回收站）以及全局品牌图标引用
+    // 保留所有站点（含回收站）、独立私密导航站点以及全局品牌图标引用
     const siteRows = sqlite
       .prepare("SELECT DISTINCT logo_key FROM sites WHERE logo_key IS NOT NULL AND logo_key != ''")
       .all();
     for (const row of siteRows) {
+      if (typeof row.logo_key === "string") referencedKeys.add(row.logo_key.toLowerCase());
+    }
+    const privateSiteRows = sqlite
+      .prepare("SELECT DISTINCT logo_key FROM private_sites WHERE logo_key IS NOT NULL AND logo_key != ''")
+      .all();
+    for (const row of privateSiteRows) {
       if (typeof row.logo_key === "string") referencedKeys.add(row.logo_key.toLowerCase());
     }
     const settingRows = sqlite

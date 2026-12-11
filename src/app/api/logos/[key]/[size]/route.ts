@@ -37,6 +37,11 @@ export async function GET(
     if (error instanceof AppError) {
       return NextResponse.json({ error: error.message }, { status: error.statusCode });
     }
-    return NextResponse.json({ error: "Not Found" }, { status: 404 });
+    const errCode = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+    if (errCode === "ENOENT") {
+      return NextResponse.json({ error: "Not Found" }, { status: 404 });
+    }
+    console.error("[api/logos] 读取站点图标异常:", { key, size: parsedSize, error });
+    return NextResponse.json({ error: "图标读取失败" }, { status: 500 });
   }
 }

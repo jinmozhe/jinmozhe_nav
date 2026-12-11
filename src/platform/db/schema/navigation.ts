@@ -92,6 +92,7 @@ export const siteAccounts = sqliteTable(
       .notNull()
       .references(() => sites.id, { onDelete: "cascade" }),
     label: text("label").notNull().default(""),
+    email: text("email").notNull().default(""),
     username: text("username").notNull().default(""),
     password: text("password").notNull().default(""),
     notes: text("notes").notNull().default(""),
@@ -114,6 +115,7 @@ export const privateSites = sqliteTable(
     name: text("name").notNull(),
     url: text("url").notNull(),
     description: text("description").notNull().default(""),
+    logoKey: text("logo_key"),
     sortOrder: integer("sort_order").notNull().default(0),
     isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
     createdAt: integer("created_at").notNull(),
@@ -122,6 +124,68 @@ export const privateSites = sqliteTable(
   (table) => [
     uniqueIndex("private_sites_url_unique").on(table.url),
     index("private_sites_sort_idx").on(table.isActive, table.sortOrder),
+    index("private_sites_logo_key_idx").on(table.logoKey),
+  ],
+);
+
+/** 独立私密导航站点外网账号与明文密码备注表 */
+export const privateSiteAccounts = sqliteTable(
+  "private_site_accounts",
+  {
+    id: text("id").primaryKey(),
+    privateSiteId: text("private_site_id")
+      .notNull()
+      .references(() => privateSites.id, { onDelete: "cascade" }),
+    label: text("label").notNull().default(""),
+    email: text("email").notNull().default(""),
+    username: text("username").notNull().default(""),
+    password: text("password").notNull().default(""),
+    notes: text("notes").notNull().default(""),
+    sortOrder: integer("sort_order").notNull().default(0),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    index("private_site_accounts_site_id_idx").on(table.privateSiteId),
+    check(
+      "private_site_accounts_nonempty",
+      sql`length(${table.username}) + length(${table.password}) + length(${table.notes}) > 0`,
+    ),
+  ],
+);
+
+/** 独立私密导航专属标签表 */
+export const privateTags = sqliteTable(
+  "private_tags",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (table) => [
+    uniqueIndex("private_tags_name_unique").on(sql`lower(${table.name})`),
+    index("private_tags_sort_idx").on(table.sortOrder),
+  ],
+);
+
+/** 独立私密导航站点与专属标签多对多关联表 */
+export const privateSiteTags = sqliteTable(
+  "private_site_tags",
+  {
+    privateSiteId: text("private_site_id")
+      .notNull()
+      .references(() => privateSites.id, { onDelete: "cascade" }),
+    tagId: text("tag_id")
+      .notNull()
+      .references(() => privateTags.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.privateSiteId, table.tagId] }),
+    index("private_site_tags_tag_id_idx").on(table.tagId),
   ],
 );
 
