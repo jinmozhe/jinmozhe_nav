@@ -32,25 +32,25 @@ pnpm dev
 
 访问 `http://127.0.0.1:3000` 查看公开导航首页，访问 `http://127.0.0.1:3000/soman` 进入管理员登录与后台管理控制台。
 
-## 1Panel / Docker 单容器部署
+## 1Panel 线上部署（Node.js 运行环境源码模式）
 
-[compose.1panel.yaml](compose.1panel.yaml) 默认将宿主机单一数据目录（`${NAV_DATA_DIR:-./data}`）挂载至容器 `/app/data`，统一存放数据库（`db/`）、图标资源（`uploads/`）与热备快照（`backups/`）。
+线上推荐使用 1Panel 的 **Node.js 24 运行环境 + 源码目录** 直接部署与更新，推送到 GitHub 后仅运行 [CI Verify](.github/workflows/ci.yml) 做代码质量检查，不自动构建或推送容器镜像。完整步骤（环境创建、依赖安装、数据迁移、OpenResty 反代与强制 HTTPS、日常一键升级）请查看 [1Panel Node.js 运行环境源码部署手册](docs/SOURCE_1PANEL_DEPLOY.md)。
 
-因容器以非 Root 用户 `nextjs`（UID/GID `1001`）且只读根文件系统运行，首次在 Linux 服务器部署前需先初始化目录权限：
+常用容器内运维命令：
 
 ```bash
-mkdir -p ./data/db ./data/uploads ./data/backups
-chown -R 1001:1001 ./data
+# 首次或依赖变更后安装依赖、执行迁移、构建生产产物
+pnpm install --frozen-lockfile
+pnpm db:migrate
+ADMIN_USERNAME=soman ADMIN_PASSWORD="请替换为强密码" pnpm admin:init
+pnpm build
 
-# 执行数据库迁移、初始化管理员密码并启动服务
-docker compose -f compose.1panel.yaml --profile maintenance run --rm migrate
-docker compose -f compose.1panel.yaml --profile maintenance run --rm -e ADMIN_USERNAME=soman -e ADMIN_PASSWORD="请替换为强密码" migrate node scripts/admin-init-runtime.mjs
-docker compose -f compose.1panel.yaml up -d app
-
-# 容器内在线热备（直接输出到宿主机 ./data/backups/）与孤儿图标清理
-docker exec nav-app node scripts/backup.mjs
-docker exec nav-app node scripts/cleanup-logos.mjs --dry-run
+# 在线热备（输出至 data/backups/）与孤儿图标清理预览
+pnpm db:backup
+pnpm logos:cleanup -- --dry-run
 ```
+
+> 仓库仍保留 [Dockerfile](Dockerfile) 与 [compose.1panel.yaml](compose.1panel.yaml)，如需本地或单机容器构建验证，可执行 `docker build -t nav:local .` 并在 `.env` 中设置 `NAV_IMAGE=nav:local`。
 
 ## 数据备份与恢复
 
@@ -73,5 +73,6 @@ pnpm verify
 ## 文档索引
 
 - [项目工程规范](AGENTS.md)
+- [1Panel Node.js 运行环境源码部署手册](docs/SOURCE_1PANEL_DEPLOY.md)
 - [技术方案与对比汲取清单](docs/DESIGN_AND_COMPARISON.md)
 - [页面清单与数据结构设计](docs/PAGES_AND_DATA.md)

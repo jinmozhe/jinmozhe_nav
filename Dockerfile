@@ -14,10 +14,10 @@ RUN set -eux; \
     apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 update; \
     apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=20 install -y --no-install-recommends ca-certificates python3 make g++; \
     rm -rf /var/lib/apt/lists/*
-RUN corepack enable \
-    && pnpm config set registry "${NPM_REGISTRY}"
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN npm_config_nodedir=/usr/local pnpm install --frozen-lockfile
+RUN corepack enable \
+    && pnpm config set registry "${NPM_REGISTRY}" \
+    && npm_config_nodedir=/usr/local pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build
 # 保留 sharp 原生二进制模块在 standalone 目录树内
@@ -48,6 +48,7 @@ COPY --from=build --chown=nextjs:nodejs /app/scripts/backup.mjs ./scripts/backup
 COPY --from=build --chown=nextjs:nodejs /app/scripts/restore.mjs ./scripts/restore.mjs
 COPY --from=build --chown=nextjs:nodejs /app/scripts/cleanup-logos.mjs ./scripts/cleanup-logos.mjs
 RUN node -e "const sharp = require('sharp'); console.log('sharp runtime verified:', sharp.versions.vips)" \
+    && node -e "const Database = require('better-sqlite3'); const db = new Database(':memory:'); db.close(); console.log('better-sqlite3 runtime verified')" \
     && node --check scripts/migrate-runtime.mjs \
     && node --check scripts/admin-init-runtime.mjs \
     && node --check scripts/backup.mjs \

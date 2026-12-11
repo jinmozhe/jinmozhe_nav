@@ -1,5 +1,7 @@
 .git
+.github
 .gitignore
+docs
 node_modules
 .next
 coverage
