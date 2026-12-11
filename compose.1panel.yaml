@@ -1,3 +1,6 @@
+# 1Panel 单机容器编排（备用方案，可选本地构建镜像运行）
+# 校验配置：docker compose --env-file .env -f compose.1panel.yaml config --quiet
+# 启动服务：docker compose --env-file .env -f compose.1panel.yaml pull && docker compose --env-file .env -f compose.1panel.yaml up -d --wait app
 name: nav
 
 x-data-common: &data-common
@@ -12,10 +15,8 @@ x-data-common: &data-common
 services:
   app:
     <<: *data-common
-    image: ${NAV_IMAGE:-nav:local}
-    build:
-      context: .
-      target: runtime
+    # 使用基础变量插值，避免 1Panel 编排预拉取将默认值表达式误判为镜像名
+    image: ${NAV_IMAGE}
     container_name: nav-app
     restart: unless-stopped
     init: true
@@ -58,7 +59,7 @@ services:
 
   migrate:
     <<: *data-common
-    image: ${NAV_IMAGE:-nav:local}
+    image: ${NAV_IMAGE}
     profiles: ["maintenance"]
     network_mode: none
     read_only: true
