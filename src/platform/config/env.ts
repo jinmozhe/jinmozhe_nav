@@ -3,6 +3,7 @@ import path from "node:path";
 import { z } from "zod";
 
 const publicPlaceholder = "replace-with-a-random-secret-of-at-least-32-characters";
+const ALLOWED_PROXY_PROTOCOLS = new Set(["http:", "https:", "socks5:", "socks5h:"]);
 
 const envSchema = z
   .object({
@@ -12,6 +13,19 @@ const envSchema = z
     DATABASE_PATH: z.string().min(1),
     UPLOADS_PATH: z.string().min(1),
     LOG_LEVEL: z.enum(["silent", "fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
+    FETCH_PROXY_URL: z
+      .string()
+      .trim()
+      .optional()
+      .transform((value) => (value ? value : undefined)),
+    FETCH_FAVICON_FALLBACK: z
+      .string()
+      .trim()
+      .optional()
+      .transform((value) => {
+        if (!value) return true;
+        return !["0", "false", "no", "off"].includes(value.toLowerCase());
+      }),
   })
   .superRefine((value, context) => {
     const origin = new URL(value.APP_ORIGIN);
@@ -21,6 +35,24 @@ const envSchema = z
         path: ["APP_ORIGIN"],
         message: "APP_ORIGIN 只能包含协议、主机和可选端口",
       });
+    }
+    if (value.FETCH_PROXY_URL) {
+      try {
+        const proxy = new URL(value.FETCH_PROXY_URL);
+        if (!ALLOWED_PROXY_PROTOCOLS.has(proxy.protocol) || !proxy.hostname) {
+          context.addIssue({
+            code: "custom",
+            path: ["FETCH_PROXY_URL"],
+            message: "FETCH_PROXY_URL 仅支持 http/https/socks5/socks5h 协议",
+          });
+        }
+      } catch {
+        context.addIssue({
+          code: "custom",
+          path: ["FETCH_PROXY_URL"],
+          message: "FETCH_PROXY_URL 必须是合法的代理地址",
+        });
+      }
     }
     if (value.APP_ENV === "production") {
       if (origin.protocol !== "https:") {
@@ -48,6 +80,8 @@ export type AppConfig = Readonly<{
   uploadsPath: string;
   logLevel: "silent" | "fatal" | "error" | "warn" | "info" | "debug" | "trace";
   isProduction: boolean;
+  fetchProxyUrl: string | undefined;
+  fetchFaviconFallback: boolean;
 }>;
 
 function resolveLocalPath(value: string, cwd: string): string {
@@ -71,6 +105,8 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env, cwd = p
     uploadsPath: resolveLocalPath(parsed.data.UPLOADS_PATH, cwd),
     logLevel: parsed.data.LOG_LEVEL,
     isProduction: parsed.data.APP_ENV === "production",
+    fetchProxyUrl: parsed.data.FETCH_PROXY_URL,
+    fetchFaviconFallback: parsed.data.FETCH_FAVICON_FALLBACK,
   });
 }
 

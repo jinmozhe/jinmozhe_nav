@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { getPublicSiteSettings } from "@/features/settings";
-import { getPublicPrivateSites } from "@/features/sites";
+import { getAuthenticatedPrivateNavigationData } from "@/features/sites";
 import { XNavigation } from "@/features/sites/components/x-navigation";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +26,11 @@ export default async function PrivateNavigationPage({
     notFound();
   }
 
-  const sites = getPublicPrivateSites();
-  return <XNavigation sites={sites} />;
+  // 独立私密导航页仅管理员登录后可访问，未登录统一返回 404 不暴露入口
+  const data = await getAuthenticatedPrivateNavigationData();
+  if (!data) {
+    notFound();
+  }
+
+  return <XNavigation sites={data.sites} tags={data.tags} accountsApiBase="/api/soman/private-sites" />;
 }

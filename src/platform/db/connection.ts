@@ -58,11 +58,23 @@ export function createDatabaseConnection(databasePath: string): DatabaseConnecti
   };
 }
 
+const globalForDb = globalThis as typeof globalThis & {
+  __navSqliteConnection?: DatabaseConnection | undefined;
+};
+
 let singleton: DatabaseConnection | undefined;
 
 export function getDatabaseConnection(): DatabaseConnection {
-  singleton ??= createDatabaseConnection(getConfig().databasePath);
-  return singleton;
+  if (process.env.APP_ENV === "test") {
+    singleton ??= createDatabaseConnection(getConfig().databasePath);
+    return singleton;
+  }
+  const targetPath = getConfig().databasePath;
+  if (!globalForDb.__navSqliteConnection || globalForDb.__navSqliteConnection.path !== targetPath) {
+    globalForDb.__navSqliteConnection?.close();
+    globalForDb.__navSqliteConnection = createDatabaseConnection(targetPath);
+  }
+  return globalForDb.__navSqliteConnection;
 }
 
 export function getDb(): DatabaseConnection["db"] {

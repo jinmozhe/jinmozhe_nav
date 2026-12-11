@@ -536,7 +536,7 @@ export function SitesManager({
               </div>
 
               <div className="grid gap-1.5">
-                <label className="font-medium">站点图标（可抓取或本地上传 JPEG / PNG / WebP）</label>
+                <label className="font-medium">站点图标（可抓取或本地上传 JPEG / PNG / WebP / ICO）</label>
                 <div className="flex flex-wrap items-center gap-3">
                   {draftLogoKey && !removeLogo ? (
                     <>
@@ -550,7 +550,12 @@ export function SitesManager({
                       </button>
                     </>
                   ) : null}
-                  <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" className="text-xs" />
+                  <input
+                    type="file"
+                    name="logo"
+                    accept="image/png,image/jpeg,image/webp,image/x-icon,image/vnd.microsoft.icon,.ico"
+                    className="text-xs"
+                  />
                 </div>
               </div>
 

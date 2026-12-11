@@ -32,7 +32,6 @@ export function SomanLoginView() {
               type="text"
               required
               autoComplete="username"
-              defaultValue="soman"
               className="h-10 rounded-md border border-[#e7e7eb] px-3 text-sm outline-none focus:border-[#b9471c]"
             />
           </div>

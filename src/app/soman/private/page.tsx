@@ -1,7 +1,7 @@
 import { requireAdminPage } from "@/features/auth";
 import { SomanShell } from "@/features/auth/components/soman-shell";
 import { getPublicSiteSettings } from "@/features/settings";
-import { getAdminPrivateSites } from "@/features/sites";
+import { getAdminPrivateSites, getAdminPrivateTags } from "@/features/sites";
 import { PrivateSitesManager } from "@/features/sites/components/private-sites-manager";
 
 export const dynamic = "force-dynamic";
@@ -12,18 +12,22 @@ export default async function SomanPrivateSitesPage({ searchParams }: { searchPa
   const session = await requireAdminPage();
   const params = await searchParams;
   const search = typeof params.search === "string" ? params.search.trim() : "";
+  const selectedTagId = typeof params.tag === "string" ? params.tag.trim() : "";
 
-  const [settings, sites] = await Promise.all([
+  const [settings, sites, tags] = await Promise.all([
     getPublicSiteSettings(),
-    getAdminPrivateSites(search || undefined),
+    getAdminPrivateSites(search || undefined, selectedTagId || undefined),
+    getAdminPrivateTags(),
   ]);
 
   return (
     <SomanShell username={session.username} siteName={settings.siteName}>
       <PrivateSitesManager
         sites={sites}
+        tags={tags}
         privateNavSlug={settings.privateNavSlug}
         initialSearch={search}
+        selectedTagId={selectedTagId}
       />
     </SomanShell>
   );

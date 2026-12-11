@@ -22,6 +22,34 @@
       "when": 1796716901361,
       "tag": "0002_chubby_master_chief",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796798252793,
+      "tag": "0003_lovely_carlie_cooper",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796802257960,
+      "tag": "0004_supreme_namor",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796802906888,
+      "tag": "0005_nosy_demogoblin",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796806343567,
+      "tag": "0006_sturdy_alex_power",
+      "breakpoints": true
     }
   ]
 }

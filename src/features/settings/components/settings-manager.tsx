@@ -116,7 +116,7 @@ export function SettingsManager({
           </div>
 
           <div className="grid gap-1.5">
-            <label className="font-medium">站点品牌 LOGO（JPEG / PNG / WebP，最大 2 MiB）</label>
+            <label className="font-medium">站点品牌 LOGO（JPEG / PNG / WebP / ICO，最大 2 MiB）</label>
             {profile.siteLogoKey && !removeLogo ? (
               <div className="flex items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -130,11 +130,26 @@ export function SettingsManager({
                   onClick={() => setRemoveLogo(true)}
                   className="rounded border border-red-200 px-2.5 py-1 text-red-600"
                 >
-                  移除当前 LOGO
+                  移除自定义 LOGO（恢复内置默认）
                 </button>
               </div>
-            ) : null}
-            <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" className="text-xs" />
+            ) : (
+              <div className="flex items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/logo.svg"
+                  alt="内置默认 LOGO"
+                  className="size-12 rounded border border-[#e7e7eb] object-contain p-1"
+                />
+                <span className="text-[11px] text-[#64646c]">当前使用内置默认 LOGO，上传新图片可覆盖</span>
+              </div>
+            )}
+            <input
+              type="file"
+              name="logo"
+              accept="image/png,image/jpeg,image/webp,image/x-icon,image/vnd.microsoft.icon,.ico"
+              className="text-xs"
+            />
           </div>
 
           {siteState ? (

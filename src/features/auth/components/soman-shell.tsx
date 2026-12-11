@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { logoutAction } from "../actions";
 
@@ -40,6 +40,7 @@ export function SomanShell({
 }) {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerBackdropDownRef = useRef(false);
 
   const menuLinks = (
     <nav className="grid gap-1 p-3" aria-label="后台导航">
@@ -111,8 +112,13 @@ export function SomanShell({
         {drawerOpen ? (
           <div
             className="fixed inset-0 z-50 flex bg-black/35 lg:hidden"
+            onPointerDown={(e) => {
+              drawerBackdropDownRef.current = e.target === e.currentTarget;
+            }}
             onClick={(e) => {
-              if (e.target === e.currentTarget) setDrawerOpen(false);
+              const shouldClose = drawerBackdropDownRef.current && e.target === e.currentTarget;
+              drawerBackdropDownRef.current = false;
+              if (shouldClose) setDrawerOpen(false);
             }}
           >
             <div className="w-64 bg-white">

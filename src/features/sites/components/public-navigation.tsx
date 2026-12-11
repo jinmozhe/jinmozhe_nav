@@ -1,13 +1,11 @@
 "use client";
 
 import {
-  ArrowLeft,
   ArrowRight,
   Check,
   Copy,
   ExternalLink,
   Folder,
-  Globe,
   Lock,
   Menu,
   Pin,
@@ -28,11 +26,13 @@ import { CategoryIcon, SiteLogo } from "@/shared/ui";
 
 import type {
   CategorySummary,
+  CrossTagSummary,
   PublicSiteItem,
   SiteAccountRecord,
   SiteGroupPreview,
-  TagSummary,
 } from "../types";
+import { FilterDropdown } from "./filter-dropdown";
+import { PublicPagination } from "./public-pagination";
 
 type Mode = "home" | "list" | "top";
 
@@ -47,12 +47,13 @@ type Props = {
   groups?: SiteGroupPreview[];
   items?: PublicSiteItem[];
   total?: number;
+  categoryTotal?: number;
   page: number;
   pageSize: number;
   search: string;
   selectedCategoryId?: string;
   selectedTagId?: string;
-  crossTags?: TagSummary[];
+  crossTags?: CrossTagSummary[];
   crossCategories?: CategorySummary[];
 };
 
@@ -127,6 +128,7 @@ function SiteDetailModal({
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const backdropPointerDownRef = useRef(false);
   const canLoadAccounts = Boolean(isAuthenticated && accountsApiBase);
   const [accounts, setAccounts] = useState<SiteAccountRecord[] | null>(null);
   const [loadingAccounts, setLoadingAccounts] = useState(canLoadAccounts);
@@ -180,8 +182,13 @@ function SiteDetailModal({
         e.preventDefault();
         onClose();
       }}
+      onPointerDown={(e) => {
+        backdropPointerDownRef.current = e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        const shouldClose = backdropPointerDownRef.current && e.target === e.currentTarget;
+        backdropPointerDownRef.current = false;
+        if (shouldClose) onClose();
       }}
       aria-labelledby="nav-detail-title"
     >
@@ -254,18 +261,13 @@ function SiteDetailModal({
                 <h3 id="nav-accounts-heading">账号资料</h3>
                 <span>{accounts.length} 个账号</span>
               </div>
-              {accounts.map((account, idx) => (
+              {accounts.map((account) => (
                 <article key={account.id} className="nav-account">
-                  <div className="nav-account-heading">
-                    <h4>{account.label || `账号 ${idx + 1}`}</h4>
-                    <span className="nav-account-state" data-active={account.isActive}>
-                      {account.isActive ? "已启用" : "已停用"}
-                    </span>
-                  </div>
                   {(
                     [
                       ["用户名", account.username, `${account.id}-user`],
                       ["密码", account.password, `${account.id}-pwd`],
+                      ["邮箱", account.email, `${account.id}-email`],
                       ["备注", account.notes, `${account.id}-notes`],
                     ] as const
                   ).map(([label, value, copyKey]) =>
@@ -279,7 +281,7 @@ function SiteDetailModal({
                           title={`复制${label}`}
                           onClick={() => void copyText(copyKey, value)}
                         >
-                          {copiedField === copyKey ? <Check size={16} /> : <Copy size={16} />}
+                          {copiedField === copyKey ? <Check size={14} /> : <Copy size={14} />}
                         </button>
                       </div>
                     ) : null,
@@ -310,6 +312,7 @@ export function PublicNavigation({
   groups = [],
   items = [],
   total = 0,
+  categoryTotal,
   page,
   pageSize,
   search,
@@ -321,6 +324,7 @@ export function PublicNavigation({
   const router = useRouter();
   const [selectedSite, setSelectedSite] = useState<PublicSiteItem | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const drawerBackdropDownRef = useRef(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   function handleSearchSubmit(e: React.FormEvent) {
@@ -332,55 +336,63 @@ export function PublicNavigation({
 
   const activeCategory = categories.find((c) => c.id === selectedCategoryId);
   const activeTag = tags.find((t) => t.id === selectedTagId);
+  // 仅管理员登录后可见的分类页面，在站点列表前直接展开该分类下的全部标签用于快速筛选
+  const showInlineCategoryTags = Boolean(
+    mode === "list" && !search && selectedCategoryId && activeCategory?.requiresLogin && crossTags.length > 0,
+  );
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const year = new Date().getFullYear();
 
   const sidebarContent = (
     <>
       <div className="nav-sidebar-scroll">
-        <nav className="nav-categories" aria-label="分类导航">
-          <Link
-            href="/"
-            aria-current={mode === "home" ? "page" : undefined}
-            onClick={() => setDrawerOpen(false)}
-          >
-            <Globe size={18} aria-hidden="true" />
-            <span>全部站点</span>
-          </Link>
-          {categories.map((cat) => (
-            <Link
-              key={cat.id}
-              href={buildUrl({ category: cat.id })}
-              aria-current={selectedCategoryId === cat.id ? "page" : undefined}
-              onClick={() => setDrawerOpen(false)}
-            >
-              <CategoryIcon value={cat.iconKey} size={18} />
-              <span className="flex-1 truncate">{cat.name}</span>
-              {cat.requiresLogin ? <Lock size={13} aria-label="仅登录可见" /> : null}
-            </Link>
-          ))}
-        </nav>
+        {categories.length > 0 ? (
+          <section className="nav-sidebar-categories" aria-label="站点分类">
+            <h2>站点分类</h2>
+            <nav className="nav-categories" aria-label="分类导航">
+              {categories.map((cat) => {
+                const isSelected = selectedCategoryId === cat.id;
+                return (
+                  <Link
+                    key={cat.id}
+                    href={isSelected ? "/" : buildUrl({ category: cat.id })}
+                    aria-current={isSelected ? "page" : undefined}
+                    title={isSelected ? "再次点击返回首页" : undefined}
+                    onClick={() => setDrawerOpen(false)}
+                  >
+                    <CategoryIcon value={cat.iconKey} size={18} />
+                    <span className="flex-1 truncate">{cat.name}</span>
+                    {cat.requiresLogin ? <Lock size={13} aria-label="仅登录可见" /> : null}
+                  </Link>
+                );
+              })}
+            </nav>
+          </section>
+        ) : null}
 
         {tags.length > 0 ? (
           <section className="nav-sidebar-tags" aria-label="标签筛选">
             <h2>常用标签</h2>
             <nav>
-              {tags.map((tag) => (
-                <Link
-                  key={tag.id}
-                  href={buildUrl({ tag: tag.id })}
-                  aria-current={!selectedCategoryId && selectedTagId === tag.id ? "page" : undefined}
-                  onClick={() => setDrawerOpen(false)}
-                >
-                  {tag.name}
-                </Link>
-              ))}
+              {tags.map((tag) => {
+                const isSelected = !selectedCategoryId && selectedTagId === tag.id;
+                return (
+                  <Link
+                    key={tag.id}
+                    href={isSelected ? "/" : buildUrl({ tag: tag.id })}
+                    aria-current={isSelected ? "page" : undefined}
+                    title={isSelected ? "再次点击返回首页" : undefined}
+                    onClick={() => setDrawerOpen(false)}
+                  >
+                    {tag.name}
+                  </Link>
+                );
+              })}
             </nav>
           </section>
         ) : null}
       </div>
       <footer className="nav-copyright">
-        © {year} {profile.siteName}
+        近墨者的私藏导航
       </footer>
     </>
   );
@@ -399,18 +411,40 @@ export function PublicNavigation({
           </button>
           <Link href="/" className="site-brand">
             <span className="site-brand__logo">
-              {profile.siteLogoKey ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={`/api/logos/${encodeURIComponent(profile.siteLogoKey)}/64`} alt={profile.siteName} />
-              ) : (
-                <Globe size={18} aria-hidden="true" />
-              )}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={profile.siteLogoKey ? `/api/logos/${encodeURIComponent(profile.siteLogoKey)}/64` : "/logo.svg"}
+                alt={profile.siteName}
+              />
             </span>
             <span className="site-brand__name">{profile.siteName}</span>
           </Link>
         </div>
 
         <div className="nav-session">
+          <form key={search} className="nav-search" role="search" onSubmit={handleSearchSubmit}>
+            <Search size={16} aria-hidden="true" />
+            <input
+              ref={searchInputRef}
+              type="search"
+              aria-label="搜索站点名称或域名"
+              placeholder="搜索名称或域名..."
+              defaultValue={search}
+            />
+            {search ? (
+              <button
+                type="button"
+                className="nav-icon-button"
+                aria-label="清空搜索"
+                onClick={() => {
+                  if (searchInputRef.current) searchInputRef.current.value = "";
+                  router.push("/");
+                }}
+              >
+                <X size={15} />
+              </button>
+            ) : null}
+          </form>
           <Link
             href="/top"
             className="nav-header-top-link"
@@ -433,13 +467,29 @@ export function PublicNavigation({
       {drawerOpen ? (
         <div
           className="fixed inset-0 z-50 flex bg-black/35"
+          onPointerDown={(e) => {
+            drawerBackdropDownRef.current = e.target === e.currentTarget;
+          }}
           onClick={(e) => {
-            if (e.target === e.currentTarget) setDrawerOpen(false);
+            const shouldClose = drawerBackdropDownRef.current && e.target === e.currentTarget;
+            drawerBackdropDownRef.current = false;
+            if (shouldClose) setDrawerOpen(false);
           }}
         >
           <div className="nav-drawer-panel w-[300px] max-w-[85vw] bg-white">
             <header>
-              <span className="font-bold">{profile.siteName}</span>
+              <Link href="/" className="site-brand" onClick={() => setDrawerOpen(false)}>
+                <span className="site-brand__logo">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={
+                      profile.siteLogoKey ? `/api/logos/${encodeURIComponent(profile.siteLogoKey)}/64` : "/logo.svg"
+                    }
+                    alt={profile.siteName}
+                  />
+                </span>
+                <span className="site-brand__name">{profile.siteName}</span>
+              </Link>
               <button
                 type="button"
                 className="nav-icon-button"
@@ -454,36 +504,14 @@ export function PublicNavigation({
         </div>
       ) : null}
 
-      <form key={search} className="nav-search" role="search" onSubmit={handleSearchSubmit}>
-        <Search size={17} aria-hidden="true" />
-        <input
-          ref={searchInputRef}
-          type="search"
-          aria-label="搜索站点名称或域名"
-          placeholder="搜索名称或域名..."
-          defaultValue={search}
-        />
-        {search ? (
-          <button
-            type="button"
-            className="nav-icon-button"
-            aria-label="清空搜索"
-            onClick={() => {
-              if (searchInputRef.current) searchInputRef.current.value = "";
-              router.push("/");
-            }}
-          >
-            <X size={15} />
-          </button>
-        ) : null}
-      </form>
-
       <main className="nav-results">
         {mode === "home" ? (
           groups.length === 0 ? (
-            <div className="nav-empty">
-              <p>当前暂无已发布的导航站点。</p>
-            </div>
+            <section className="nav-card">
+              <div className="nav-empty">
+                <p>当前暂无已发布的导航站点。</p>
+              </div>
+            </section>
           ) : (
             groups.map((group) => (
               <section key={group.category.id} className="nav-group">
@@ -506,7 +534,7 @@ export function PublicNavigation({
             ))
           )
         ) : (
-          <>
+          <section className="nav-card">
             <div className="nav-results-bar">
               {search ? (
                 <div className="nav-results-bar-info">
@@ -528,31 +556,22 @@ export function PublicNavigation({
                   <span className="nav-results-bar-title">{activeCategory?.name ?? "分类列表"}</span>
                   <div className="nav-results-bar-right">
                     <span className="nav-results-bar-count">共 {total} 个</span>
-                    {crossTags.length > 0 ? (
-                      <label>
-                        <span>标签</span>
-                        <span className="nav-select-wrap">
-                          <select
-                            aria-label="按标签筛选"
-                            value={selectedTagId ?? ""}
-                            onChange={(e) =>
-                              router.push(
-                                buildUrl({
-                                  category: selectedCategoryId,
-                                  tag: e.target.value || undefined,
-                                }),
-                              )
-                            }
-                          >
-                            <option value="">全部标签</option>
-                            {crossTags.map((tag) => (
-                              <option key={tag.id} value={tag.id}>
-                                {tag.name}
-                              </option>
-                            ))}
-                          </select>
-                        </span>
-                      </label>
+                    {!showInlineCategoryTags && crossTags.length > 0 ? (
+                      <FilterDropdown
+                        label="标签"
+                        ariaLabel="按标签筛选"
+                        placeholder="全部标签"
+                        value={selectedTagId ?? ""}
+                        options={crossTags.map((tag) => ({ value: tag.id, label: tag.name }))}
+                        onChange={(nextTagId) =>
+                          router.push(
+                            buildUrl({
+                              category: selectedCategoryId,
+                              tag: nextTagId || undefined,
+                            }),
+                          )
+                        }
+                      />
                     ) : null}
                   </div>
                 </>
@@ -562,35 +581,60 @@ export function PublicNavigation({
                   <div className="nav-results-bar-right">
                     <span className="nav-results-bar-count">共 {total} 个</span>
                     {crossCategories.length > 0 ? (
-                      <label>
-                        <span>分类</span>
-                        <span className="nav-select-wrap">
-                          <select
-                            aria-label="按分类筛选"
-                            value={selectedCategoryId ?? ""}
-                            onChange={(e) =>
-                              router.push(
-                                buildUrl({
-                                  category: e.target.value || undefined,
-                                  tag: selectedTagId,
-                                }),
-                              )
-                            }
-                          >
-                            <option value="">全部分类</option>
-                            {crossCategories.map((cat) => (
-                              <option key={cat.id} value={cat.id}>
-                                {cat.name}
-                              </option>
-                            ))}
-                          </select>
-                        </span>
-                      </label>
+                      <FilterDropdown
+                        label="分类"
+                        ariaLabel="按分类筛选"
+                        placeholder="全部分类"
+                        value={selectedCategoryId ?? ""}
+                        options={crossCategories.map((cat) => ({ value: cat.id, label: cat.name }))}
+                        onChange={(nextCategoryId) =>
+                          router.push(
+                            buildUrl({
+                              category: nextCategoryId || undefined,
+                              tag: selectedTagId,
+                            }),
+                          )
+                        }
+                      />
                     ) : null}
                   </div>
                 </>
               )}
             </div>
+
+            {showInlineCategoryTags && selectedCategoryId ? (
+              <nav className="nav-standalone-tags" aria-label="当前分类标签筛选">
+                <Link
+                  href={buildUrl({ category: selectedCategoryId })}
+                  className="nav-standalone-tag"
+                  data-active={!selectedTagId}
+                  aria-current={!selectedTagId ? "page" : undefined}
+                >
+                  <span>全部</span>
+                  <span className="nav-standalone-tag-count">{categoryTotal ?? total}</span>
+                </Link>
+                {crossTags.map((tag) => {
+                  const isActive = selectedTagId === tag.id;
+                  return (
+                    <Link
+                      key={tag.id}
+                      href={
+                        isActive
+                          ? buildUrl({ category: selectedCategoryId })
+                          : buildUrl({ category: selectedCategoryId, tag: tag.id })
+                      }
+                      className="nav-standalone-tag"
+                      data-active={isActive}
+                      aria-current={isActive ? "page" : undefined}
+                      title={isActive ? "再次点击查看该分类全部站点" : `仅查看标签“${tag.name}”`}
+                    >
+                      <span>{tag.name}</span>
+                      <span className="nav-standalone-tag-count">{tag.siteCount}</span>
+                    </Link>
+                  );
+                })}
+              </nav>
+            ) : null}
 
             {items.length === 0 ? (
               <div className="nav-empty">
@@ -609,52 +653,22 @@ export function PublicNavigation({
                   ))}
                 </div>
 
-                {totalPages > 1 ? (
-                  <nav className="nav-pagination" aria-label="分页导航">
-                    {page > 1 ? (
-                      <Link
-                        className="secondary-action"
-                        href={buildUrl({
-                          top: mode === "top",
-                          search: search || undefined,
-                          category: selectedCategoryId,
-                          tag: selectedTagId,
-                          page: page - 1,
-                        })}
-                      >
-                        <ArrowLeft size={14} /> 上一页
-                      </Link>
-                    ) : (
-                      <button type="button" className="secondary-action" disabled>
-                        <ArrowLeft size={14} /> 上一页
-                      </button>
-                    )}
-                    <span>
-                      第 {page} / {totalPages} 页
-                    </span>
-                    {page < totalPages ? (
-                      <Link
-                        className="secondary-action"
-                        href={buildUrl({
-                          top: mode === "top",
-                          search: search || undefined,
-                          category: selectedCategoryId,
-                          tag: selectedTagId,
-                          page: page + 1,
-                        })}
-                      >
-                        下一页 <ArrowRight size={14} />
-                      </Link>
-                    ) : (
-                      <button type="button" className="secondary-action" disabled>
-                        下一页 <ArrowRight size={14} />
-                      </button>
-                    )}
-                  </nav>
-                ) : null}
+                <PublicPagination
+                  page={page}
+                  totalPages={totalPages}
+                  buildHref={(targetPage) =>
+                    buildUrl({
+                      top: mode === "top",
+                      search: search || undefined,
+                      category: selectedCategoryId,
+                      tag: selectedTagId,
+                      page: targetPage,
+                    })
+                  }
+                />
               </>
             )}
-          </>
+          </section>
         )}
 
         <footer className="nav-footer">

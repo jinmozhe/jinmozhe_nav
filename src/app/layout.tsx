@@ -12,14 +12,18 @@ export async function generateMetadata(): Promise<Metadata> {
     title: settings.siteTitle,
     description: settings.siteDescription,
     keywords: settings.siteKeywords,
-    ...(settings.siteLogoKey
+    icons: settings.siteLogoKey
       ? {
-          icons: {
-            icon: `/api/logos/${encodeURIComponent(settings.siteLogoKey)}/64`,
-            apple: `/api/logos/${encodeURIComponent(settings.siteLogoKey)}/128`,
-          },
+          icon: `/api/logos/${encodeURIComponent(settings.siteLogoKey)}/64`,
+          apple: `/api/logos/${encodeURIComponent(settings.siteLogoKey)}/128`,
         }
-      : {}),
+      : {
+          icon: [
+            { url: "/logo.svg", type: "image/svg+xml" },
+            { url: "/favicon.ico", sizes: "any" },
+          ],
+          apple: "/apple-touch-icon.png",
+        },
   };
 }
 

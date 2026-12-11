@@ -24,12 +24,21 @@ import { readSiteSettings, savePrivateNavSlugRecord, saveSiteSettingsRecord } fr
 import { privateNavSlugSchema } from "@/features/settings/validators";
 import { listAdminSites, saveSiteRecord, softDeleteSitesRecord } from "@/features/sites/repository";
 import {
+  deletePrivateSiteAccountRecord,
   deletePrivateSiteRecord,
+  deletePrivateTagRecord,
   importPrivateSitesRecord,
   listAdminPrivateSitesRecord,
+  listAdminPrivateTagsRecord,
+  listPrivateSiteAccountsRecord,
   listPublicPrivateSitesRecord,
+  listPublicPrivateTagsRecord,
+  savePrivateSiteAccountRecord,
   savePrivateSiteRecord,
+  savePrivateTagRecord,
+  togglePrivateSiteAccountActiveRecord,
   togglePrivateSiteActiveRecord,
+  togglePrivateTagActiveRecord,
 } from "@/features/sites/x-sites";
 import { resetConfigForTests } from "@/platform/config";
 import { closeDatabaseForTests, getDatabaseConnection } from "@/platform/db";
@@ -218,6 +227,104 @@ describe("认证会话、限流、设置持久化与 SQLite 备份恢复", () =>
     expect(listAdminPrivateSitesRecord()).toHaveLength(2);
   });
 
+  it("支持独立私密导航站点账号资料 CRUD、启停统计与删站级联清理", () => {
+    const site = savePrivateSiteRecord({
+      name: "带账号私密站",
+      url: "https://priv-accounts.example.com/",
+      description: "测试账号管理",
+      sortOrder: 50,
+      isActive: true,
+    });
+
+    const acc1 = savePrivateSiteAccountRecord(site.id, {
+      email: "a@example.com",
+      username: "user_a",
+      password: "pass_a_plain",
+      notes: "主力号",
+      sortOrder: 0,
+      isActive: true,
+    });
+    const acc2 = savePrivateSiteAccountRecord(site.id, {
+      email: "",
+      username: "user_b",
+      password: "pass_b_plain",
+      notes: "",
+      sortOrder: 1,
+      isActive: true,
+    });
+
+    expect(listPrivateSiteAccountsRecord(site.id)).toHaveLength(2);
+    expect(listAdminPrivateSitesRecord("带账号私密站")[0]?.accountCount).toBe(2);
+
+    // 编辑与切换状态
+    const updatedAcc = savePrivateSiteAccountRecord(
+      site.id,
+      {
+        email: "a-reset@example.com",
+        username: "user_a",
+        password: "pass_a_new",
+        notes: "已更换密码",
+        sortOrder: 0,
+        isActive: true,
+      },
+      acc1.id,
+    );
+    expect(updatedAcc.password).toBe("pass_a_new");
+    expect(updatedAcc.email).toBe("a-reset@example.com");
+
+    togglePrivateSiteAccountActiveRecord(site.id, acc2.id, false);
+    expect(listPrivateSiteAccountsRecord(site.id).find((a) => a.id === acc2.id)?.isActive).toBe(false);
+
+    deletePrivateSiteAccountRecord(site.id, acc2.id);
+    expect(listPrivateSiteAccountsRecord(site.id)).toHaveLength(1);
+    expect(listAdminPrivateSitesRecord("带账号私密站")[0]?.accountCount).toBe(1);
+
+    // 删除独立站点时应级联清理关联账号表记录
+    deletePrivateSiteRecord(site.id);
+    const verifyConn = new Database(dbPath, { readonly: true });
+    try {
+      const remain = verifyConn
+        .prepare("SELECT COUNT(*) AS total FROM private_site_accounts WHERE private_site_id = ?")
+        .get(site.id) as { total: number };
+      expect(remain.total).toBe(0);
+    } finally {
+      verifyConn.close();
+    }
+  });
+
+  it("支持独立私密导航页专属标签 CRUD、站点绑定筛选与删除解绑", () => {
+    const tagSearch = savePrivateTagRecord({ name: "搜索引擎", sortOrder: 1, isActive: true });
+    const tagBackup = savePrivateTagRecord({ name: "备用资源", sortOrder: 2, isActive: true });
+
+    // 拒绝忽略大小写的重名标签
+    expect(() => savePrivateTagRecord({ name: "搜索引擎", sortOrder: 3, isActive: true })).toThrow();
+
+    const siteWithTag = savePrivateSiteRecord({
+      name: "带标签独立站",
+      url: "https://tagged-priv.example.com/",
+      description: "测试独立标签关联",
+      tagIds: [tagSearch.id, tagBackup.id],
+      sortOrder: 60,
+      isActive: true,
+    });
+    expect(siteWithTag.tags.map((t) => t.name)).toEqual(["搜索引擎", "备用资源"]);
+    expect(listAdminPrivateTagsRecord().find((t) => t.id === tagSearch.id)?.siteCount).toBe(1);
+    expect(listAdminPrivateSitesRecord(undefined, tagSearch.id).map((s) => s.id)).toEqual([siteWithTag.id]);
+
+    // 停用标签后前台标签列表与站点标签水合自动隐藏该标签
+    togglePrivateTagActiveRecord(tagBackup.id, false);
+    expect(listPublicPrivateTagsRecord().map((t) => t.name)).toEqual(["搜索引擎"]);
+    const publicSite = listPublicPrivateSitesRecord().find((s) => s.id === siteWithTag.id);
+    expect(publicSite?.tags?.map((t) => t.name)).toEqual(["搜索引擎"]);
+
+    // 删除标签只解除关联，不删除独立站点本身
+    deletePrivateTagRecord(tagBackup.id);
+    expect(listAdminPrivateSitesRecord("带标签独立站")[0]?.tags.map((t) => t.name)).toEqual(["搜索引擎"]);
+
+    deletePrivateSiteRecord(siteWithTag.id);
+    deletePrivateTagRecord(tagSearch.id);
+  });
+
   it("支持后台站点列表按已发布、草稿与已置顶状态准确筛选", () => {
     const cat = createCategoryRecord({
       name: "状态筛选分类",
@@ -276,15 +383,16 @@ describe("认证会话、限流、设置持久化与 SQLite 备份恢复", () =>
     const { initAdminAccount } = (await import(pathToFileURL(adminScriptPath).href)) as AdminInitRuntimeModule;
     const { cleanupOrphanLogos } = (await import(pathToFileURL(cleanupScriptPath).href)) as CleanupLogosModule;
 
-    // 1. 准备被引用图标（活跃站点、回收站站点、站点设置）与一个未引用孤儿图标
+    // 1. 准备被引用图标（活跃站点、回收站站点、独立导航站点、站点设置）与一个未引用孤儿图标
     const uploadsDir = path.join(tempDir, "uploads");
     const logosDir = path.join(uploadsDir, "logos");
     const activeLogoKey = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     const trashedLogoKey = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
     const brandLogoKey = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const privateSiteLogoKey = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
     const orphanLogoKey = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 
-    for (const k of [activeLogoKey, trashedLogoKey, brandLogoKey, orphanLogoKey]) {
+    for (const k of [activeLogoKey, trashedLogoKey, brandLogoKey, privateSiteLogoKey, orphanLogoKey]) {
       fs.mkdirSync(path.join(logosDir, k), { recursive: true });
       fs.writeFileSync(path.join(logosDir, k, "64.webp"), "fake");
     }
@@ -320,6 +428,14 @@ describe("认证会话、限流、设置持久化与 SQLite 备份恢复", () =>
       isPinned: false,
     });
     softDeleteSitesRecord([toTrash.siteId]);
+    savePrivateSiteRecord({
+      name: "带图标独立站",
+      url: "https://private-logo.example.com/",
+      description: "",
+      logoKey: privateSiteLogoKey,
+      sortOrder: 99,
+      isActive: true,
+    });
     saveSiteSettingsRecord(
       {
         siteName: "拾径导航",
@@ -353,6 +469,7 @@ describe("认证会话、限流、设置持久化与 SQLite 备份恢复", () =>
     expect(fs.existsSync(path.join(logosDir, activeLogoKey))).toBe(true);
     expect(fs.existsSync(path.join(logosDir, trashedLogoKey))).toBe(true);
     expect(fs.existsSync(path.join(logosDir, brandLogoKey))).toBe(true);
+    expect(fs.existsSync(path.join(logosDir, privateSiteLogoKey))).toBe(true);
 
     // 2. 验证纯 Node 管理员初始化脚本能重置密码且通过 verifyPassword
     const resetResult = initAdminAccount({
