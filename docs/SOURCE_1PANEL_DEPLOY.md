@@ -277,3 +277,4 @@ pnpm logos:cleanup
 | 登录接口成功但刷新页面退回登录页 | 未开启 HTTPS，或反代缺少 `X-Forwarded-Proto` 透传 | 确认已开启强制 HTTPS，并按第 7 节补齐反代请求头 |
 | `better-sqlite3` 或 `sharp` 加载报错 | 上传了 Windows 的 `node_modules`，或使用了不兼容的 Alpine 镜像 | 删除服务器 `node_modules`，确认使用 Debian 系 Node 24 镜像后重新执行 `pnpm install --frozen-lockfile` |
 | 后台抓取境外站点图标失败 | 服务器无法直连目标站点或公网图标缓存源 | 在 `.env` 中配置 `FETCH_PROXY_URL` 代理地址并重启运行环境 |
+| 忘记线上管理员账号或密码 | 密码采用 `scrypt` 单向哈希存储，无法反查明文 | 按 [线上管理员账号查询与密码重置手册](ADMIN_ACCOUNT_RECOVERY.md) 在容器终端查询用户名、重置密码或清除登录限流 |
