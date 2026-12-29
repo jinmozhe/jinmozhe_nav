@@ -74,5 +74,6 @@ pnpm verify
 
 - [项目工程规范](AGENTS.md)
 - [1Panel Node.js 运行环境源码部署手册](docs/SOURCE_1PANEL_DEPLOY.md)
+- [线上管理员账号查询与密码重置手册](docs/ADMIN_ACCOUNT_RECOVERY.md)
 - [技术方案与对比汲取清单](docs/DESIGN_AND_COMPARISON.md)
 - [页面清单与数据结构设计](docs/PAGES_AND_DATA.md)
